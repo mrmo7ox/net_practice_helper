@@ -1,0 +1,729 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Network Range Visualizer & Planner</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            background: #0f172a;
+            color: #e2e8f0;
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+        }
+        
+        .range-segment {
+            cursor: move;
+            transition: all 0.2s ease;
+            user-select: none;
+            position: absolute;
+            height: 48px;
+            border-radius: 6px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 600;
+            font-size: 13px;
+            border: 2px solid rgba(255, 255, 255, 0.1);
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+        }
+        
+        .range-segment:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+            border-color: rgba(255, 255, 255, 0.3);
+            z-index: 100;
+        }
+        
+        .range-segment.selected {
+            border-color: #fbbf24;
+            box-shadow: 0 0 0 3px rgba(251, 191, 36, 0.3);
+            z-index: 101;
+        }
+        
+        .range-segment.dragging {
+            opacity: 0.8;
+            z-index: 102;
+        }
+        
+        .empty-range {
+            position: absolute;
+            height: 48px;
+            background: rgba(51, 65, 85, 0.4);
+            border: 1px dashed rgba(148, 163, 184, 0.3);
+            border-radius: 4px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 12px;
+            color: #94a3b8;
+            pointer-events: none;
+        }
+        
+        .address-bar {
+            position: relative;
+            height: auto;
+            min-height: 60px;
+            background: rgba(15, 23, 42, 0.6);
+            border: 2px solid #1e293b;
+            border-radius: 8px;
+            margin: 20px 0;
+            padding: 6px;
+        }
+        
+        .layer {
+            position: relative;
+            height: 54px;
+            margin-bottom: 6px;
+        }
+        
+        .network-btn {
+            transition: all 0.2s ease;
+        }
+        
+        .network-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(59, 130, 246, 0.4);
+        }
+        
+        .info-panel {
+            background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
+            border: 2px solid #334155;
+            border-radius: 12px;
+            padding: 24px;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.4);
+        }
+        
+        .scale-marker {
+            position: absolute;
+            bottom: -20px;
+            font-size: 10px;
+            color: #64748b;
+            transform: translateX(-50%);
+        }
+        
+        .delete-btn {
+            position: absolute;
+            top: -8px;
+            right: -8px;
+            width: 20px;
+            height: 20px;
+            background: #ef4444;
+            border-radius: 50%;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            font-size: 12px;
+            font-weight: bold;
+            z-index: 103;
+            border: 2px solid #0f172a;
+        }
+        
+        .range-segment:hover .delete-btn {
+            display: flex;
+        }
+        
+        .delete-btn:hover {
+            background: #dc2626;
+            transform: scale(1.1);
+        }
+
+        .range-label {
+            white-space: nowrap;
+            overflow: visible;
+            text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.8);
+            position: relative;
+            z-index: 1;
+        }
+
+        .resize-handle {
+            position: absolute;
+            right: 0;
+            top: 0;
+            bottom: 0;
+            width: 12px;
+            cursor: ew-resize;
+            background: rgba(255, 255, 255, 0.1);
+            border-left: 2px solid rgba(255, 255, 255, 0.2);
+            border-radius: 0 4px 4px 0;
+            opacity: 0;
+            transition: opacity 0.2s;
+        }
+
+        .range-segment:hover .resize-handle {
+            opacity: 1;
+        }
+
+        .resize-handle:hover {
+            background: rgba(255, 255, 255, 0.2);
+        }
+
+        .range-marker-line {
+            position: absolute;
+            width: 2px;
+            background: linear-gradient(to bottom, #fbbf24, rgba(251, 191, 36, 0.3));
+            z-index: 104;
+            pointer-events: none;
+        }
+
+        .range-marker-container {
+            position: absolute;
+            bottom: -50px;
+            left: 0;
+            right: 0;
+            height: 40px;
+            pointer-events: none;
+            z-index: 105;
+        }
+
+        .range-marker-badge {
+            position: absolute;
+            background: linear-gradient(135deg, #fbbf24, #f59e0b);
+            color: #0f172a;
+            padding: 4px 10px;
+            border-radius: 6px;
+            font-size: 13px;
+            font-weight: bold;
+            box-shadow: 0 2px 8px rgba(251, 191, 36, 0.6);
+            white-space: nowrap;
+            border: 2px solid #fbbf24;
+            transform: translateX(-50%);
+        }
+
+        .range-marker-badge.start::before {
+            content: 'START';
+            position: absolute;
+            top: -14px;
+            left: 50%;
+            transform: translateX(-50%);
+            font-size: 8px;
+            color: #fbbf24;
+            font-weight: bold;
+            letter-spacing: 0.5px;
+        }
+
+        .range-marker-badge.end::before {
+            content: 'END';
+            position: absolute;
+            top: -14px;
+            left: 50%;
+            transform: translateX(-50%);
+            font-size: 8px;
+            color: #fbbf24;
+            font-weight: bold;
+            letter-spacing: 0.5px;
+        }
+
+        .horizontal-connector {
+            position: absolute;
+            height: 2px;
+            background: linear-gradient(to right, #fbbf24, #f59e0b);
+            z-index: 104;
+            pointer-events: none;
+            top: 8px;
+        }
+    </style>
+</head>
+<body class="p-8">
+    <div class="max-w-7xl mx-auto">
+        <!-- Header -->
+        <div class="text-center mb-8">
+            <h1 class="text-4xl font-bold mb-2 bg-gradient-to-r from-blue-400 to-purple-500 bg-clip-text text-transparent">
+                Network Range Visualizer & Planner
+            </h1>
+            <p class="text-slate-400">Plan and visualize network address ranges (0-255)</p>
+        </div>
+
+        <!-- Info Panel -->
+        <div id="infoPanel" class="info-panel mb-6">
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-6">
+                <div>
+                    <div class="text-slate-400 text-sm mb-1">Selected Range</div>
+                    <div id="rangeDisplay" class="text-2xl font-bold text-blue-400">None</div>
+                </div>
+                <div>
+                    <div class="text-slate-400 text-sm mb-1">Network Mask</div>
+                    <div id="maskDisplay" class="text-2xl font-bold text-purple-400">-</div>
+                </div>
+                <div>
+                    <div class="text-slate-400 text-sm mb-1">Total Addresses</div>
+                    <div id="sizeDisplay" class="text-2xl font-bold text-green-400">-</div>
+                </div>
+                <div>
+                    <div class="text-slate-400 text-sm mb-1">Available Space</div>
+                    <div id="availableDisplay" class="text-2xl font-bold text-yellow-400">256</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Network Size Buttons -->
+        <div class="mb-6">
+            <h3 class="text-lg font-semibold mb-3 text-slate-300">Add Network Range</h3>
+            <div class="flex flex-wrap gap-3">
+                <button onclick="addRange(128)" class="network-btn px-6 py-3 bg-blue-600 hover:bg-blue-500 rounded-lg font-semibold">
+                    128 <span class="text-sm opacity-75">/25 [128]</span>
+                </button>
+                <button onclick="addRange(64)" class="network-btn px-6 py-3 bg-indigo-600 hover:bg-indigo-500 rounded-lg font-semibold">
+                    64 <span class="text-sm opacity-75">/26 [192]</span>
+                </button>
+                <button onclick="addRange(32)" class="network-btn px-6 py-3 bg-purple-600 hover:bg-purple-500 rounded-lg font-semibold">
+                    32 <span class="text-sm opacity-75">/27 [224]</span>
+                </button>
+                <button onclick="addRange(16)" class="network-btn px-6 py-3 bg-pink-600 hover:bg-pink-500 rounded-lg font-semibold">
+                    16 <span class="text-sm opacity-75">/28 [240]</span>
+                </button>
+                <button onclick="addRange(8)" class="network-btn px-6 py-3 bg-red-600 hover:bg-red-500 rounded-lg font-semibold">
+                    8 <span class="text-sm opacity-75">/29 [252]</span>
+                </button>
+                <button onclick="addRange(4)" class="network-btn px-6 py-3 bg-orange-600 hover:bg-orange-500 rounded-lg font-semibold">
+                    4 <span class="text-sm opacity-75">/30 [254]</span>
+                </button>
+                <button onclick="addRange(2)" class="network-btn px-6 py-3 bg-yellow-600 hover:bg-yellow-500 rounded-lg font-semibold">
+                    2 <span class="text-sm opacity-75">/31 [255]</span>
+                </button>
+                <button onclick="addRange(1)" class="network-btn px-6 py-3 bg-green-600 hover:bg-green-500 rounded-lg font-semibold">
+                    1 <span class="text-sm opacity-75">/32 [0]</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Address Bar Container -->
+        <div class="mb-6">
+            <h3 class="text-lg font-semibold mb-3 text-slate-300">Address Space Visualization (0-255)</h3>
+            <div id="addressBar" class="address-bar" style="min-height: 120px; position: relative; padding-bottom: 60px;">
+                <!-- Layers will be added dynamically -->
+            </div>
+            <!-- Scale markers -->
+            <div class="relative" style="height: 60px;">
+                <span class="scale-marker" style="left: 0%;">0</span>
+                <span class="scale-marker" style="left: 25%;">64</span>
+                <span class="scale-marker" style="left: 50%;">128</span>
+                <span class="scale-marker" style="left: 75%;">192</span>
+                <span class="scale-marker" style="left: 100%;">255</span>
+            </div>
+        </div>
+
+        <!-- Instructions -->
+        <div class="bg-slate-800 rounded-lg p-6 border border-slate-700">
+            <h3 class="text-lg font-semibold mb-3">How to Use</h3>
+            <ul class="space-y-2 text-slate-300">
+                <li>✨ <strong>Add Range:</strong> Click a network size button to add a new range</li>
+                <li>🖱️ <strong>Move Range:</strong> Drag segments horizontally to adjust start address</li>
+                <li>📏 <strong>Resize Range:</strong> Drag the right edge of a segment to resize</li>
+                <li>🎯 <strong>Select Range:</strong> Click a segment to view details and see start/end markers below</li>
+                <li>🗑️ <strong>Delete Range:</strong> Hover over a segment and click the red × button</li>
+                <li>⚠️ <strong>Non-overlapping:</strong> Ranges automatically prevent overlaps</li>
+            </ul>
+        </div>
+    </div>
+
+    <script>
+        let ranges = [];
+        let selectedRange = null;
+        let draggedRange = null;
+        let dragOffset = 0;
+        let resizingRange = null;
+        let resizeStartX = 0;
+        let resizeStartEnd = 0;
+        const MAX_ADDRESS = 255;
+        const colors = [
+            '#3b82f6', '#6366f1', '#8b5cf6', '#a855f7', 
+            '#ec4899', '#ef4444', '#f97316', '#f59e0b',
+            '#10b981', '#06b6d4', '#0ea5e9', '#6366f1'
+        ];
+
+        function getColor(index) {
+            return colors[index % colors.length];
+        }
+
+        function findOptimalLayer(start, end) {
+            const layers = {};
+            
+            // Group ranges by layer
+            ranges.forEach(range => {
+                if (!layers[range.layer]) {
+                    layers[range.layer] = [];
+                }
+                layers[range.layer].push(range);
+            });
+
+            // Try each layer starting from 0
+            for (let layer = 0; layer < 20; layer++) {
+                if (!layers[layer]) {
+                    return layer; // Empty layer
+                }
+                
+                // Check if there's space in this layer
+                const hasOverlap = layers[layer].some(range => {
+                    return !(end <= range.start || start >= range.end);
+                });
+                
+                if (!hasOverlap) {
+                    return layer;
+                }
+            }
+            
+            return Object.keys(layers).length; // New layer
+        }
+
+        function addRange(size) {
+            // Find first available space
+            const sortedRanges = [...ranges].sort((a, b) => a.start - b.start);
+            let start = 0;
+            
+            for (const range of sortedRanges) {
+                if (start + size <= range.start) {
+                    break;
+                }
+                start = Math.max(start, range.end);
+            }
+
+            if (start + size > MAX_ADDRESS + 1) {
+                alert('Not enough space for this range!');
+                return;
+            }
+
+            const layer = findOptimalLayer(start, start + size);
+            
+            const newRange = {
+                id: Date.now(),
+                start: start,
+                end: start + size,
+                size: size,
+                layer: layer,
+                color: getColor(ranges.length)
+            };
+
+            ranges.push(newRange);
+            render();
+        }
+
+        function deleteRange(id) {
+            ranges = ranges.filter(r => r.id !== id);
+            if (selectedRange && selectedRange.id === id) {
+                selectedRange = null;
+            }
+            render();
+        }
+
+        function selectRange(range) {
+            selectedRange = range;
+            updateInfoPanel();
+            render();
+        }
+
+        function updateInfoPanel() {
+            if (selectedRange) {
+                document.getElementById('rangeDisplay').textContent = 
+                    `${selectedRange.start}–${selectedRange.end - 1}`;
+                document.getElementById('maskDisplay').textContent = 
+                    `/${32 - Math.log2(selectedRange.size)}`;
+                document.getElementById('sizeDisplay').textContent = selectedRange.size;
+            } else {
+                document.getElementById('rangeDisplay').textContent = 'None';
+                document.getElementById('maskDisplay').textContent = '-';
+                document.getElementById('sizeDisplay').textContent = '-';
+            }
+
+            const usedSpace = ranges.reduce((sum, r) => sum + r.size, 0);
+            document.getElementById('availableDisplay').textContent = 256 - usedSpace;
+        }
+
+        function checkOverlap(range, newStart, newEnd, excludeId) {
+            return ranges.some(r => {
+                if (r.id === excludeId) return false;
+                if (r.layer !== range.layer) return false;
+                return !(newEnd <= r.start || newStart >= r.end);
+            });
+        }
+
+        function findValidPosition(range, newStart) {
+            const newEnd = newStart + range.size;
+            
+            // Check bounds
+            if (newStart < 0) return 0;
+            if (newEnd > MAX_ADDRESS + 1) return MAX_ADDRESS + 1 - range.size;
+
+            // Check overlaps in the same layer
+            const layerRanges = ranges.filter(r => r.id !== range.id && r.layer === range.layer)
+                .sort((a, b) => a.start - b.start);
+
+            for (const other of layerRanges) {
+                if (newStart < other.end && newEnd > other.start) {
+                    // Overlap detected - snap to nearest valid position
+                    const distToLeft = Math.abs(newStart - (other.start - range.size));
+                    const distToRight = Math.abs(newStart - other.end);
+                    
+                    if (distToLeft < distToRight && other.start - range.size >= 0) {
+                        return other.start - range.size;
+                    } else {
+                        return other.end;
+                    }
+                }
+            }
+
+            return newStart;
+        }
+
+        function startDrag(e, range) {
+            if (e.target.classList.contains('delete-btn')) return;
+            if (e.target.classList.contains('resize-handle')) return;
+            
+            draggedRange = range;
+            const barRect = document.getElementById('addressBar').getBoundingClientRect();
+            const segmentRect = e.target.getBoundingClientRect();
+            dragOffset = e.clientX - segmentRect.left;
+            e.preventDefault();
+        }
+
+        function startResize(e, range) {
+            resizingRange = range;
+            resizeStartX = e.clientX;
+            resizeStartEnd = range.end;
+            e.stopPropagation();
+            e.preventDefault();
+        }
+
+        function onMouseMove(e) {
+            if (draggedRange) {
+                const bar = document.getElementById('addressBar');
+                const barRect = bar.getBoundingClientRect();
+                const barWidth = barRect.width - 12; // Subtract padding
+                
+                const mouseX = e.clientX - barRect.left - 6; // Subtract left padding
+                const ratio = mouseX / barWidth;
+                const newStart = Math.round(ratio * (MAX_ADDRESS + 1));
+                
+                const validStart = findValidPosition(draggedRange, newStart);
+                draggedRange.start = validStart;
+                draggedRange.end = validStart + draggedRange.size;
+                
+                render();
+            } else if (resizingRange) {
+                const bar = document.getElementById('addressBar');
+                const barRect = bar.getBoundingClientRect();
+                const barWidth = barRect.width - 12;
+                
+                const deltaX = e.clientX - resizeStartX;
+                const deltaAddresses = Math.round((deltaX / barWidth) * (MAX_ADDRESS + 1));
+                const newEnd = Math.max(resizeStartEnd + deltaAddresses, resizingRange.start + 1);
+                
+                // Check if new size would overlap
+                const validEnd = Math.min(newEnd, MAX_ADDRESS + 1);
+                
+                // Check for overlaps with other ranges in the same layer
+                let finalEnd = validEnd;
+                const layerRanges = ranges.filter(r => r.id !== resizingRange.id && r.layer === resizingRange.layer)
+                    .sort((a, b) => a.start - b.start);
+                
+                for (const other of layerRanges) {
+                    if (other.start > resizingRange.start && validEnd > other.start) {
+                        finalEnd = other.start;
+                        break;
+                    }
+                }
+                
+                resizingRange.end = finalEnd;
+                resizingRange.size = resizingRange.end - resizingRange.start;
+                
+                render();
+            }
+        }
+
+        function onMouseUp() {
+            if (draggedRange) {
+                draggedRange = null;
+                render();
+            }
+            if (resizingRange) {
+                resizingRange = null;
+                render();
+            }
+        }
+
+        function render() {
+            const bar = document.getElementById('addressBar');
+            const barWidth = bar.clientWidth - 12; // Subtract padding
+            
+            // Calculate number of layers needed
+            const maxLayer = ranges.reduce((max, r) => Math.max(max, r.layer), -1);
+            const numLayers = maxLayer + 2; // +1 for 0-indexing, +1 for empty layer
+            
+            bar.innerHTML = '';
+            bar.style.minHeight = `${numLayers * 60 + 60}px`; // Extra space for markers
+
+            // Create layers
+            for (let i = 0; i < numLayers; i++) {
+                const layer = document.createElement('div');
+                layer.className = 'layer';
+                layer.style.top = `${i * 60 + 6}px`;
+                bar.appendChild(layer);
+
+                // Draw empty ranges for this layer
+                const layerRanges = ranges.filter(r => r.layer === i).sort((a, b) => a.start - b.start);
+                let lastEnd = 0;
+
+                layerRanges.forEach(range => {
+                    if (range.start > lastEnd) {
+                        // Empty space
+                        const emptyDiv = document.createElement('div');
+                        emptyDiv.className = 'empty-range';
+                        const leftPercent = (lastEnd / (MAX_ADDRESS + 1)) * 100;
+                        const widthPercent = ((range.start - lastEnd) / (MAX_ADDRESS + 1)) * 100;
+                        emptyDiv.style.left = `${leftPercent}%`;
+                        emptyDiv.style.width = `${widthPercent}%`;
+                        
+                        const emptySize = range.start - lastEnd;
+                        if (widthPercent > 5) { // Only show label if wide enough
+                            emptyDiv.textContent = `${lastEnd}–${range.start - 1} (${emptySize})`;
+                        }
+                        
+                        layer.appendChild(emptyDiv);
+                    }
+                    lastEnd = range.end;
+                });
+
+                // Empty space at the end
+                if (lastEnd < MAX_ADDRESS + 1) {
+                    const emptyDiv = document.createElement('div');
+                    emptyDiv.className = 'empty-range';
+                    const leftPercent = (lastEnd / (MAX_ADDRESS + 1)) * 100;
+                    const widthPercent = ((MAX_ADDRESS + 1 - lastEnd) / (MAX_ADDRESS + 1)) * 100;
+                    emptyDiv.style.left = `${leftPercent}%`;
+                    emptyDiv.style.width = `${widthPercent}%`;
+                    
+                    const emptySize = MAX_ADDRESS + 1 - lastEnd;
+                    if (widthPercent > 5) {
+                        emptyDiv.textContent = `${lastEnd}–${MAX_ADDRESS} (${emptySize})`;
+                    }
+                    
+                    layer.appendChild(emptyDiv);
+                }
+            }
+
+            // Draw range segments
+            ranges.forEach(range => {
+                const segment = document.createElement('div');
+                segment.className = 'range-segment';
+                if (selectedRange && selectedRange.id === range.id) {
+                    segment.classList.add('selected');
+                }
+                if (draggedRange && draggedRange.id === range.id) {
+                    segment.classList.add('dragging');
+                }
+
+                const leftPercent = (range.start / (MAX_ADDRESS + 1)) * 100;
+                const widthPercent = (range.size / (MAX_ADDRESS + 1)) * 100;
+                
+                segment.style.left = `${leftPercent}%`;
+                segment.style.width = `${widthPercent}%`;
+                segment.style.top = `${range.layer * 60 + 6}px`;
+                segment.style.background = range.color;
+
+                // Label - only show if segment is wide enough
+                const label = document.createElement('span');
+                label.className = 'range-label';
+                
+                if (widthPercent > 8) {
+                    label.textContent = `${range.start}–${range.end - 1} (${range.size})`;
+                } else if (widthPercent > 4) {
+                    label.textContent = `${range.size}`;
+                } else {
+                    label.textContent = range.size;
+                    label.style.fontSize = '10px';
+                }
+                
+                segment.appendChild(label);
+
+                // Delete button
+                const deleteBtn = document.createElement('div');
+                deleteBtn.className = 'delete-btn';
+                deleteBtn.textContent = '×';
+                deleteBtn.onclick = (e) => {
+                    e.stopPropagation();
+                    deleteRange(range.id);
+                };
+                segment.appendChild(deleteBtn);
+
+                // Resize handle
+                const resizeHandle = document.createElement('div');
+                resizeHandle.className = 'resize-handle';
+                resizeHandle.onmousedown = (e) => startResize(e, range);
+                segment.appendChild(resizeHandle);
+
+                segment.onmousedown = (e) => startDrag(e, range);
+                segment.onclick = (e) => {
+                    if (!draggedRange && !resizingRange) {
+                        selectRange(range);
+                    }
+                };
+
+                bar.appendChild(segment);
+            });
+
+            // Add markers for selected range
+            if (selectedRange) {
+                const selectedLeftPercent = (selectedRange.start / (MAX_ADDRESS + 1)) * 100;
+                const selectedRightPercent = (selectedRange.end / (MAX_ADDRESS + 1)) * 100;
+                const selectedTop = selectedRange.layer * 60 + 54; // Bottom of the segment
+                
+                // Create marker container
+                const markerContainer = document.createElement('div');
+                markerContainer.className = 'range-marker-container';
+                markerContainer.style.top = `${selectedTop}px`;
+                
+                // Vertical line from start
+                const startLine = document.createElement('div');
+                startLine.className = 'range-marker-line';
+                startLine.style.left = `${selectedLeftPercent}%`;
+                startLine.style.top = `${selectedTop}px`;
+                startLine.style.height = '18px';
+                bar.appendChild(startLine);
+                
+                // Vertical line from end
+                const endLine = document.createElement('div');
+                endLine.className = 'range-marker-line';
+                endLine.style.left = `${selectedRightPercent}%`;
+                endLine.style.top = `${selectedTop}px`;
+                endLine.style.height = '18px';
+                bar.appendChild(endLine);
+                
+                // Horizontal connector line
+                const connector = document.createElement('div');
+                connector.className = 'horizontal-connector';
+                connector.style.left = `${selectedLeftPercent}%`;
+                connector.style.width = `${selectedRightPercent - selectedLeftPercent}%`;
+                connector.style.top = `${selectedTop + 18}px`;
+                bar.appendChild(connector);
+                
+                // Start badge
+                const startBadge = document.createElement('div');
+                startBadge.className = 'range-marker-badge start';
+                startBadge.textContent = selectedRange.start;
+                startBadge.style.left = `${selectedLeftPercent}%`;
+                startBadge.style.top = '16px';
+                markerContainer.appendChild(startBadge);
+                
+                // End badge
+                const endBadge = document.createElement('div');
+                endBadge.className = 'range-marker-badge end';
+                endBadge.textContent = selectedRange.end - 1;
+                endBadge.style.left = `${selectedRightPercent}%`;
+                endBadge.style.top = '16px';
+                markerContainer.appendChild(endBadge);
+                
+                bar.appendChild(markerContainer);
+            }
+
+            updateInfoPanel();
+        }
+
+        document.addEventListener('mousemove', onMouseMove);
+        document.addEventListener('mouseup', onMouseUp);
+
+        // Initial render
+        render();
+    </script>
+</body>
+</html>
